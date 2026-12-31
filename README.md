@@ -7,7 +7,10 @@
 
 A lightweight, **production-oriented water meter reading pipeline** running purely on **ONNX Runtime** (no PyTorch or Ultralytics required at inference time). It combines **YOLO11n-seg** instance segmentation, **4-point perspective rectification**, pluggable **CRNN-CTC / Tesseract OCR**, and **billing plausibility validation** behind a clean CLI, REST API, and interactive Web UI.
 
-> **Project Context & Extension:** Built upon and engineered as a standalone edge-inference extension of the **MeterReadAI** team research project (Group 07, Computer Vision course at IUH — original research repo: `GiaThinh110605/MeterReadAI`). In the original team project, my contributions focused on `YOLOE-v8s-seg` segmentation training, image preprocessing & Tesseract OCR baseline evaluation, D4 dataset labeling, and billing specification. This standalone repository refactors the research artifacts into a **clean, tested ONNX microservice** and directly implements key production gaps identified in the final report: **4-point perspective rectification**, **zero-PyTorch ONNX Runtime segmentation**, **automated CI tests**, and **explicit human-in-the-loop billing safety guards**.
+> **Research Provenance & Credits:** This standalone edge-deployment repository is built upon the **MeterReadAI** team research project ([`GiaThinh110605/MeterReadAI`](https://github.com/GiaThinh110605/MeterReadAI)), which was written up as a **student scientific paper and successfully defended at the Faculty-level Student Research Conference (FIT — IUH)**. Core segmentation/CRNN research and the original WaterFlow system were primarily led by **Lam Gia Thinh** and **Nguyen Le Nguyen Khanh** alongside Group 07.
+>
+> - **My assigned tasks in the original team research:** training `YOLOE-v8s-seg`, implementing image preprocessing & evaluating the Tesseract 5 OCR baseline (arXiv:2004.08079), labeling D4 training sequences, and specifying tariff/billing validation rules.
+> - **My standalone engineering work in this repository:** packaging the exported ONNX segmentation weights into a zero-PyTorch CPU inference package, implementing 4-point perspective rectification, unified multipart/JSON REST APIs, a 1-click Web Demo UI, batch CLI, Docker container, and 25 automated CI tests.
 
 ---
 
@@ -176,6 +179,6 @@ PYTHONPATH=src pytest -v
 
 ## Credits & License
 
-- **Research Foundation:** Group 07 (`MeterReadAI`), Department of Computer Science, Industrial University of Ho Chi Minh City (IUH), advised by Dr. Le Thi Vinh Thanh.
+- **Original Research Team & Paper:** Group 07 — [`GiaThinh110605/MeterReadAI`](https://github.com/GiaThinh110605/MeterReadAI) (Faculty-level Student Research Conference, successfully defended at FIT — Industrial University of Ho Chi Minh City, advised by Dr. Le Thi Vinh Thanh; core model/system research led by **Lam Gia Thinh** and **Nguyen Le Nguyen Khanh**).
 - **Public Datasets Referenced During Training:** Word-Wheel (Zhao et al.), WaterMeters (Kaggle), OCR Water meters (Roboflow Universe).
-- **Standalone Engineering & Extensions:** Huynh Quoc Anh (`QuocAnh-s`) — pure ONNX Runtime segmentation decoding, 4-point perspective rectification, validation guards, REST API, interactive Web UI, Docker packaging, and automated test suite.
+- **Standalone Edge Deployment (`water-meter-ocr-edge`):** Huynh Quoc Anh (`QuocAnh-s`) — pure ONNX Runtime segmentation decoding, 4-point perspective rectification, validation guards, REST API, 1-click Web UI, batch CLI, Docker packaging, and automated CI test suite.
