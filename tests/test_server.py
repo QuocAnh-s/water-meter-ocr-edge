@@ -97,6 +97,48 @@ class TestHTTPDispatcherIntegration(unittest.TestCase):
         self.assertIsNotNone(data["overlay_image_b64"])
         self.assertIsNotNone(data["rectified_crop_b64"])
 
+    def test_samples_endpoints_serve_bundled_fixtures(self) -> None:
+        status, _, body = dispatch_request(self.pipeline, "GET", "/api/v1/samples", {})
+        self.assertEqual(status, 200)
+        samples = json.loads(body)["samples"]
+        self.assertIn("sample_meter_tilted.jpg", samples)
+
+        img_status, ctype, img_bytes = dispatch_request(
+            self.pipeline, "GET", "/api/v1/samples/sample_meter_tilted.jpg", {}
+        )
+        self.assertEqual(img_status, 200)
+        self.assertEqual(ctype, "image/jpeg")
+        self.assertGreater(len(img_bytes), 1000)
+
+        miss_status, _, _ = dispatch_request(
+            self.pipeline, "GET", "/api/v1/samples/does_not_exist.jpg", {}
+        )
+        self.assertEqual(miss_status, 404)
+
+    def test_predict_endpoint_accepts_multipart_form_upload(self) -> None:
+        self.assertTrue(SAMPLE_STRAIGHT.exists(), "Run scripts/generate_sample.py first")
+        boundary = "----MeterBoundary123"
+        img_bytes = SAMPLE_STRAIGHT.read_bytes()
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="previous_index"\r\n\r\n310.0\r\n'
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="meter.jpg"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n"
+        ).encode("utf-8") + img_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        status, _, resp = dispatch_request(
+            self.pipeline,
+            "POST",
+            "/api/v1/predict",
+            {"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            body,
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(resp)
+        self.assertTrue(data["detected"])
+        self.assertGreater(data["detection"]["confidence"], 0.5)
+
     def test_unknown_route_returns_404(self) -> None:
         status, _, _ = dispatch_request(self.pipeline, "GET", "/api/v1/missing", {})
         self.assertEqual(status, 404)

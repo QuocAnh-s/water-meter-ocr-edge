@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import statistics
 from pathlib import Path
@@ -39,18 +40,65 @@ def _cmd_predict(args: argparse.Namespace) -> None:
     )
 
     if args.save_overlay and result.overlay_image_b64:
-        import base64
-
         Path(args.save_overlay).write_bytes(base64.b64decode(result.overlay_image_b64))
     if args.save_crop and result.rectified_crop_b64:
-        import base64
-
         Path(args.save_crop).write_bytes(base64.b64decode(result.rectified_crop_b64))
 
     payload = result.to_dict()
     payload.pop("overlay_image_b64", None)
     payload.pop("rectified_crop_b64", None)
     print(json.dumps(payload, indent=2, ensure_ascii=False))
+
+
+def _cmd_batch(args: argparse.Namespace) -> None:
+    input_dir = Path(args.directory)
+    if not input_dir.is_dir():
+        raise SystemExit(f"Directory not found: {input_dir}")
+
+    images = sorted(
+        p
+        for p in input_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    )
+    if not images:
+        raise SystemExit(f"No JPEG/PNG images found in: {input_dir}")
+
+    pipeline = create_default_pipeline()
+    items = []
+    latencies: list[float] = []
+    detected_count = 0
+
+    for img_path in images:
+        with Image.open(img_path) as opened:
+            image = opened.convert("RGB")
+        res = pipeline.run(image, conf_threshold=args.conf, include_visuals=False)
+        latencies.append(res.timings_ms.total_ms)
+        if res.detected:
+            detected_count += 1
+        items.append(
+            {
+                "file": img_path.name,
+                "detected": res.detected,
+                "confidence": res.detection.confidence if res.detection else 0.0,
+                "angle_deg": res.rectification.angle_deg if res.rectification else None,
+                "ocr_sequence": res.ocr.raw_sequence if res.ocr else "",
+                "total_ms": round(res.timings_ms.total_ms, 2),
+            }
+        )
+
+    summary = {
+        "directory": str(input_dir),
+        "model": pipeline.model_name,
+        "total_images": len(images),
+        "detected_images": detected_count,
+        "detection_rate": round(detected_count / len(images), 4),
+        "mean_latency_ms": round(statistics.mean(latencies), 2),
+        "results": items,
+    }
+    output_json = json.dumps(summary, indent=2, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(output_json, encoding="utf-8")
+    print(output_json)
 
 
 def _cmd_benchmark(args: argparse.Namespace) -> None:
@@ -107,6 +155,12 @@ def main() -> None:
     p_predict.add_argument("--save-overlay", default=None, help="Save overlay visualization PNG.")
     p_predict.add_argument("--save-crop", default=None, help="Save rectified dial crop PNG.")
     p_predict.set_defaults(func=_cmd_predict)
+
+    p_batch = sub.add_parser("batch", help="Run batch inference over a folder of meter photos.")
+    p_batch.add_argument("directory", help="Directory containing JPEG/PNG photos.")
+    p_batch.add_argument("--conf", type=float, default=0.25, help="Detection confidence.")
+    p_batch.add_argument("--out", default=None, help="Optional path to save JSON report.")
+    p_batch.set_defaults(func=_cmd_batch)
 
     p_serve = sub.add_parser("serve", help="Start the local interactive Web Demo & JSON API.")
     p_serve.add_argument("--host", default="127.0.0.1")

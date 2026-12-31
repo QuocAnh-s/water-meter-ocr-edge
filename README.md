@@ -94,14 +94,20 @@ PYTHONPATH=src python -m water_meter_ocr serve --host 127.0.0.1 --port 8000
 
 Open **http://127.0.0.1:8000** in your browser to upload a meter photo, visualize the segmented polygon & perspective-rectified dial crop, and inspect JSON output + latency.
 
-### 3. CLI Inference & CPU Benchmark
+### 3. CLI Inference, Batch Evaluation & CPU Benchmark
 
 ```bash
 # Run single-image prediction
 PYTHONPATH=src python -m water_meter_ocr predict samples/sample_meter_tilted.jpg --previous-index 312.0
 
+# Run batch inference over a directory of photos and export JSON metrics
+PYTHONPATH=src python -m water_meter_ocr batch samples/ --out batch_report.json
+
 # Measure CPU ONNX latency & FPS
 PYTHONPATH=src python -m water_meter_ocr benchmark --image samples/sample_meter_straight.jpg --runs 15
+
+# Query running server with curl (supports both multipart/form-data and JSON base64)
+curl -F "file=@samples/sample_meter_tilted.jpg" -F "previous_index=312.0" http://127.0.0.1:8000/api/v1/predict
 ```
 
 ### 4. Production Container (FastAPI + Uvicorn + Docker)

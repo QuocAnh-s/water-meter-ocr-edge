@@ -6,6 +6,8 @@ import base64
 import io
 import json
 import os
+from email.parser import BytesParser
+from email.policy import default as email_default_policy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,6 +21,7 @@ from water_meter_ocr.validator import MeterReadingValidator
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MiB
 STATIC_INDEX_PATH = Path(__file__).resolve().parent / "static" / "index.html"
+SAMPLES_DIR = Path(__file__).resolve().parents[2] / "samples"
 
 
 def _default_model_paths() -> tuple[Path, Path | None]:
@@ -54,6 +57,40 @@ def _json_response(status: int, payload: dict[str, Any]) -> tuple[int, str, byte
     )
 
 
+def parse_multipart_form(
+    content_type: str, raw_body: bytes
+) -> tuple[bytes | None, dict[str, str]]:
+    """Parse multipart/form-data body using stdlib email parser (Python 3.10–3.13 safe)."""
+    header_block = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8")
+    msg = BytesParser(policy=email_default_policy).parsebytes(header_block + raw_body)
+    if not msg.is_multipart():
+        return None, {}
+
+    file_bytes: bytes | None = None
+    fields: dict[str, str] = {}
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        filename = part.get_filename()
+        payload = part.get_payload(decode=True) or b""
+        if filename or name == "file":
+            file_bytes = payload
+        elif name:
+            fields[str(name)] = payload.decode("utf-8", errors="replace").strip()
+
+    return file_bytes, fields
+
+
+def list_sample_files() -> list[str]:
+    """Return sorted list of bundled sample JPEG/PNG filenames."""
+    if not SAMPLES_DIR.exists():
+        return []
+    return sorted(
+        p.name
+        for p in SAMPLES_DIR.iterdir()
+        if p.is_file() and p.suffix.lower() in {".jpg", ".png"}
+    )
+
+
 def dispatch_request(
     pipeline: WaterMeterPipeline,
     method: str,
@@ -84,6 +121,17 @@ def dispatch_request(
                     "ocr_backend": pipeline.recognizer.name,
                 },
             )
+
+        if parsed.path == "/api/v1/samples":
+            return _json_response(HTTPStatus.OK, {"samples": list_sample_files()})
+
+        if parsed.path.startswith("/api/v1/samples/"):
+            sample_name = Path(parsed.path).name
+            if sample_name not in list_sample_files():
+                return _json_response(HTTPStatus.NOT_FOUND, {"error": "Sample image not found."})
+            sample_path = SAMPLES_DIR / sample_name
+            mime = "image/png" if sample_path.suffix.lower() == ".png" else "image/jpeg"
+            return int(HTTPStatus.OK), mime, sample_path.read_bytes()
 
         return _json_response(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {parsed.path}"})
 
@@ -120,7 +168,20 @@ def dispatch_request(
         prev_index: float | None = None
         conf_thr: float | None = None
 
-        if "application/json" in content_type:
+        if "multipart/form-data" in content_type:
+            img_bytes, fields = parse_multipart_form(content_type, raw_body)
+            if not img_bytes:
+                return _json_response(
+                    HTTPStatus.BAD_REQUEST, {"error": "Missing 'file' field in multipart payload."}
+                )
+            try:
+                if fields.get("previous_index"):
+                    prev_index = float(fields["previous_index"])
+                if fields.get("conf_threshold"):
+                    conf_thr = float(fields["conf_threshold"])
+            except ValueError as exc:
+                return _json_response(HTTPStatus.BAD_REQUEST, {"error": f"Invalid field: {exc}"})
+        elif "application/json" in content_type:
             try:
                 payload = json.loads(raw_body.decode("utf-8"))
                 img_b64 = str(payload["image_base64"])
