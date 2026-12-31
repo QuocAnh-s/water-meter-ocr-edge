@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "water-meter-ocr-edge"
+version = "1.0.0"
+description = "Lightweight end-to-end water meter digit segmentation, perspective rectification, and OCR inference pipeline using ONNX Runtime."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Huynh Quoc Anh", email = "huynhquocanh11112222@gmail.com" },
+]
+dependencies = [
+    "numpy>=1.26.0",
+    "onnxruntime>=1.18.0",
+    "pillow>=10.0.0",
+    "scipy>=1.11.0",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "python-multipart>=0.0.9",
+]
+ocr-tesseract = [
+    "pytesseract>=0.3.10",
+]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+water-meter-ocr = "water_meter_ocr.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+water_meter_ocr = ["static/*.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

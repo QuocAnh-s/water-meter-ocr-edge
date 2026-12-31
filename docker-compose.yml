@@ -1,0 +1,15 @@
+services:
+  water-meter-ocr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: water-meter-ocr-edge:latest
+    ports:
+      - "8000:8000"
+    environment:
+      - YOLO_MODEL_PATH=/app/models/yolo11n_seg_meter.onnx
+      - CRNN_MODEL_PATH=/app/models/crnn_digits.onnx
+      - METER_INTEGER_DIGITS=5
+      - METER_DECIMAL_DIGITS=3
+      - METER_MAX_PERIOD_CONSUMPTION=200.0
+    restart: unless-stopped
