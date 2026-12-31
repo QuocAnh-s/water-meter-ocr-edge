@@ -1,16 +1,32 @@
 # Water Meter OCR Edge (`water-meter-ocr-edge`)
 
 [![CI](https://github.com/QuocAnh-s/water-meter-ocr-edge/actions/workflows/ci.yml/badge.svg)](https://github.com/QuocAnh-s/water-meter-ocr-edge/actions/workflows/ci.yml)
+[![Published Paper](https://img.shields.io/badge/SSRC%202026-Published%20Paper-10b981?style=flat-square)](https://ssrc.fit.iuh.edu.vn/conf/article/view/500)
+[![Live Team Demo](https://img.shields.io/badge/Hugging%20Face-Team%20Demo-FFD21E?style=flat-square&logo=huggingface&logoColor=000)](https://huggingface.co/spaces/Thinh11062005/MeterReadAI)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX%20Runtime-005CED?style=flat-square)
 ![Docker](https://img.shields.io/badge/Deploy-Docker%20%2F%20FastAPI-2496ED?style=flat-square&logo=docker&logoColor=white)
 
 A lightweight, **production-oriented water meter reading pipeline** running purely on **ONNX Runtime** (no PyTorch or Ultralytics required at inference time). It combines **YOLO11n-seg** instance segmentation, **4-point perspective rectification**, pluggable **CRNN-CTC / Tesseract OCR**, and **billing plausibility validation** behind a clean CLI, REST API, and interactive Web UI.
 
-> **Research Provenance & Credits:** This standalone edge-deployment repository is built upon the **MeterReadAI** team research project ([`GiaThinh110605/MeterReadAI`](https://github.com/GiaThinh110605/MeterReadAI)), which was written up as a **student scientific paper and successfully defended at the Faculty-level Student Research Conference (FIT — IUH)**. Core segmentation/CRNN research and the original WaterFlow system were primarily led by **Lam Gia Thinh** and **Nguyen Le Nguyen Khanh** alongside Group 07.
->
-> - **My assigned tasks in the original team research:** training `YOLOE-v8s-seg`, implementing image preprocessing & evaluating the Tesseract 5 OCR baseline (arXiv:2004.08079), labeling D4 training sequences, and specifying tariff/billing validation rules.
-> - **My standalone engineering work in this repository:** packaging the exported ONNX segmentation weights into a zero-PyTorch CPU inference package, implementing 4-point perspective rectification, unified multipart/JSON REST APIs, a 1-click Web Demo UI, batch CLI, Docker container, and 25 automated CI tests.
+## Publication, Award & Shared Team Results (SSRC 2026)
+
+> 🏆 **Best Presentation Award (*Giải Trình Bày Xuất Sắc*)** — 2nd FIT-IUH Student Scientific Research Conference (2026)
+
+This standalone edge-deployment repository is built upon our team's published research paper **MeterReadAI**:
+- **Published Article:** [*MeterReadAI: Phân đoạn vùng số và nhận dạng chỉ số đồng hồ nước bằng YOLO và CRNN*](https://ssrc.fit.iuh.edu.vn/conf/article/view/500) — *International Student Scientific Research Journal on ICT (SSRC)*, Vol. 2, No. 2 (2026), Faculty of Information Technology, Industrial University of Ho Chi Minh City (IUH).
+- **Authors:** Nguyen Le Nguyen Khanh, Lam Gia Thinh, Tran Quang Hung, **Huynh Quoc Anh**, Pham Dang Khoa, Vo Nguyen Bao Duy, Nguyen Ngo Cong Hung, Le Thi Vinh Thanh.
+- **Original Team Repository & Live Demo:** [`GiaThinh110605/MeterReadAI`](https://github.com/GiaThinh110605/MeterReadAI) · [Hugging Face Spaces Live Demo](https://huggingface.co/spaces/Thinh11062005/MeterReadAI) *(core model & WaterFlow full-stack architecture primarily led by **Lam Gia Thinh** and **Nguyen Le Nguyen Khanh**)*.
+
+### My Individual Contributions
+1. **In the Original Team Research (`MeterReadAI`):**
+   - Trained & evaluated **`YOLOE-v8s-seg`** across all 4 benchmarks (D1–D4) to test open-vocabulary single-class adaptation against closed-set YOLO nano models.
+   - Implemented the **Zacharias et al. (arXiv:2004.08079)** image preprocessing pipeline (RMS gamma correction, line-angle deskewing, 15px border padding) and evaluated **Tesseract 5.3.4** as the controlled OCR baseline against CRNN.
+   - Annotated D4 training digit sequences and specified the water tariff & billing validation rules.
+2. **In This Standalone Repository (`water-meter-ocr-edge`):**
+   - Engineered a **zero-PyTorch ONNX Runtime** CPU inference package (`11.1 MB` model, `~64ms` latency).
+   - Integrated **4-point perspective rectification** (rotating calipers + bicubic perspective warp) directly into the production serving path.
+   - Built unified `multipart/form-data` + JSON REST APIs (`FastAPI` + stdlib HTTP server), a **1-click Web Demo UI**, batch evaluation CLI, Docker setup, and **25 automated CI tests**.
 
 ---
 
@@ -55,14 +71,27 @@ In our MeterReadAI end-to-end field evaluation (125 `WaterMeters` D3 photos + 24
 | 4-Point Perspective Rectification | ~5–7 ms | Rotating-calipers min-area rectangle + PIL bicubic warp |
 | End-to-End Total | **~64–117 ms** (~8.5–15.5 FPS) | Measured via `python -m water_meter_ocr benchmark` |
 
-### 3. OCR Baseline Comparison (Cropped Reading Regions)
+### 3. OCR Baseline Comparison (My Tesseract Baseline vs. Team CRNN)
 
 | OCR Engine | Word-Wheel (2,400 crops) Seq Acc / CER | Extended Multi-Source (2,669 crops) Seq Acc / CER |
 | :--- | :---: | :---: |
-| **CRNN + CTC** | **95.96%** / 0.98% | **89.96%** / 3.71% |
-| **Tesseract 5 (Untuned Baseline)** | 3.54% / 84.1% | 3.18% / 82.80% |
+| **CRNN + CTC** *(team neural recognizer)* | **95.96%** / 0.98% | **89.96%** / 3.71% |
+| **Tesseract 5.3.4 (Untuned Baseline)** *(my evaluation)* | 3.54% / 84.1% | 3.18% / 82.80% |
 
-### 4. Honest Error Analysis & Safety Design
+### 4. Open-Vocabulary Ablation — `YOLOE-v8s-seg` Benchmark (My Assigned Model)
+
+To test whether open-vocabulary segmentation could replace closed-set detectors without visual prompts, I trained and evaluated `YOLOE-v8s-seg` (15.41M params, 41.0 GFLOPs) across all 4 datasets:
+
+| Dataset Split | Box mAP50 | Box mAP50-95 | Mask mAP50 | Mask mAP50-95 | F1-Score | FPS (T4) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **D1 — Merged** | 0.296 | 0.230 | 0.293 | 0.210 | 0.4068 | 57.44 |
+| **D2 — Word-Wheel** | 0.449 | 0.318 | 0.459 | 0.310 | 0.4875 | 60.53 |
+| **D3 — WaterMeters** | 0.730 | 0.674 | 0.730 | 0.651 | 0.7272 | 43.07 |
+| **D4 — OCR Water Meters** | 0.116 | 0.059 | 0.091 | 0.031 | 0.2279 | 52.25 |
+
+**Takeaway:** Compared to `YOLO11n-seg` (`0.690` Mask mAP50-95 on D1, ~1 box/image), `YOLOE-v8s-seg` produced ~21.75 false background masks/image and required 5.4× more parameters—providing empirical evidence to standardize deployment on closed-set `YOLO11n-seg`.
+
+### 5. Honest Error Analysis & Safety Design
 End-to-end failure analysis showed that segmentation succeeds on **749/750** D3 runs, while remaining errors concentrate in:
 1. **Rolling/transitioning decimal wheels** (23 of 44 decimal errors occur strictly on the last digit).
 2. **Sequence length mismatches** (missing/extra digit shifts integer/decimal alignment).
