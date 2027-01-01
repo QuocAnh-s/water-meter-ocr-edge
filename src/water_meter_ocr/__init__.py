@@ -28,6 +28,7 @@ __all__ = [
     "RectificationResult",
     "StageTimingsMs",
     "TesseractRecognizer",
+    "ValidationResult",
     "WaterMeterPipeline",
     "YOLO11SegDetector",
     "ctc_greedy_decode",
